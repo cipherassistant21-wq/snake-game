@@ -384,18 +384,21 @@ class Game {
         this.level = 1;
         this.POINTS_PER_LEVEL = 50;
         this.score = 0;
-        this.obstacles = [];
+        this.eatenCount = 0; // Track food eaten for speed increases
 
         // Speed settings
-        this.baseSpeed = 15;
-        this.minSpeed = 50;
+        this.baseSpeed = 10; // Starting speed (lower = slower)
+        this.minSpeed = 80; // Maximum speed (higher = faster ticks)
+        this.maxUpdateInterval = 100; // Starting tick interval (ms) - slower at start
+        this.minUpdateInterval = 40; // Minimum tick interval (ms) - floor for max speed
+        this.speedDecreasePerFood = 2; // Decrease interval by 2ms per food eaten
 
         this.gameOver = false;
         this.isRunning = false;
         this.isPaused = false;
 
         this.lastUpdateTime = 0;
-        this.updateInterval = 1000 / 15;
+        this.updateInterval = this.maxUpdateInterval;
 
         // Managers
         this.highScores = new HighScoreManager();
@@ -502,6 +505,7 @@ class Game {
         this.level = 1;
         this.obstacles = [];
         this.score = 0;
+        this.eatenCount = 0; // Reset eaten count on start
         this.particles = [];
         this.sparkles = [];
         this.snake.reset();
@@ -543,8 +547,11 @@ class Game {
     }
 
     updateSpeed() {
-        const speedReduction = (this.level - 1) * 10;
-        this.updateInterval = Math.max(1000 / (this.baseSpeed + speedReduction), this.minSpeed);
+        // Speed increases by eating food, not by level
+        // Start at maxUpdateInterval (slower), decrease by speedDecreasePerFood per food eaten
+        // Floor at minUpdateInterval (maximum speed)
+        const foodBasedInterval = this.maxUpdateInterval - (this.eatenCount * this.speedDecreasePerFood);
+        this.updateInterval = Math.max(foodBasedInterval, this.minUpdateInterval);
     }
 
     spawnObstacles() {
@@ -656,13 +663,17 @@ class Game {
     update() {
         this.snake.update();
 
-        // Check wall collision
-        if (this.snake.head.x < 0 ||
-            this.snake.head.x >= this.gridWidth ||
-            this.snake.head.y < 0 ||
-            this.snake.head.y >= this.gridHeight) {
-            this.endGame();
-            return;
+        // Wall wrapping - wrap snake to opposite side when hitting edges
+        if (this.snake.head.x < 0) {
+            this.snake.head.x = this.gridWidth - 1;
+        } else if (this.snake.head.x >= this.gridWidth) {
+            this.snake.head.x = 0;
+        }
+
+        if (this.snake.head.y < 0) {
+            this.snake.head.y = this.gridHeight - 1;
+        } else if (this.snake.head.y >= this.gridHeight) {
+            this.snake.head.y = 0;
         }
 
         // Check self collision
@@ -701,6 +712,8 @@ class Game {
             this.sparkles.push(sparkle);
 
             this.audio.playEat();
+            this.eatenCount++;  // Increase speed by eating
+            this.updateSpeed();
             this.food.spawn(this.snake.segments, this.obstacles);
 
             if (this.score >= this.level * this.POINTS_PER_LEVEL) {
